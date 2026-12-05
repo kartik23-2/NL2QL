@@ -1,0 +1,69 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: ai2bi-postgres
+    environment:
+      POSTGRES_DB: ai2bi
+      POSTGRES_USER: ai2bi_admin
+      POSTGRES_PASSWORD: dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/roles.sql:/docker-entrypoint-initdb.d/02-roles.sql:ro
+      - ./database/indexes.sql:/docker-entrypoint-initdb.d/03-indexes.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai2bi_admin -d ai2bi"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.12
+    container_name: ai2bi-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  chroma:
+    image: chromadb/chroma:1.5.9
+    container_name: ai2bi-chroma
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: ai2bi-api
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://ai2bi_admin:dev_password@postgres:5432/ai2bi
+      ANALYTICS_DATABASE_URL: postgresql+asyncpg://ai2bi_reader:reader_password@postgres:5432/ai2bi
+      REDIS_URL: redis://redis:6379/0
+      CHROMA_HOST: chroma
+      CHROMA_PORT: 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      chroma:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  chroma_data:
