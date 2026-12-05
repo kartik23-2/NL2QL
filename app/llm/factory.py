@@ -1,0 +1,66 @@
+"""Factory and fallback wrapper for hybrid free-cost LLM providers."""
+
+from typing import TypeVar
+
+from pydantic import BaseModel
+
+from app.config import Settings
+from app.llm.base import LLMProvider, LLMProviderError
+from app.llm.ollama_provider import LocalLLMProvider
+from app.llm.openai_provider import OpenAICompatibleProvider
+from app.observability.logging import get_logger
+
+T = TypeVar("T", bound=BaseModel)
+logger = get_logger(__name__)
+
+
+class FallbackLLMProvider:
+    """Tries primary LLM provider and falls back to secondary on failure."""
+
+    def __init__(self, primary: LLMProvider, fallback: LLMProvider | None = None) -> None:
+        self.primary = primary
+        self.fallback = fallback
+
+    async def structured_generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        output_schema: type[T],
+    ) -> T:
+        """Generate structured output using primary provider or fallback."""
+        try:
+            return await self.primary.structured_generate(system_prompt, user_prompt, output_schema)
+        except LLMProviderError as primary_exc:
+            if self.fallback is None:
+                raise
+            logger.warning(
+                "llm_primary_failed_falling_back",
+                error=str(primary_exc),
+                fallback_type=type(self.fallback).__name__,
+            )
+            return await self.fallback.structured_generate(
+                system_prompt,
+                user_prompt,
+                output_schema,
+            )
+
+
+def build_llm_provider(settings: Settings) -> LLMProvider:
+    """Build hybrid free-cost LLM provider from runtime settings."""
+    ollama_provider = LocalLLMProvider(
+        model=settings.ollama_model,
+        base_url=settings.ollama_base_url,
+        timeout_seconds=max(settings.llm_timeout_seconds, 45.0),
+    )
+
+    if settings.llm_provider == "ollama" or not settings.llm_api_key.strip():
+        return ollama_provider
+
+    cloud_provider = OpenAICompatibleProvider(
+        api_key=settings.llm_api_key,
+        model=settings.llm_model,
+        base_url=settings.llm_base_url,
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+    fallback = ollama_provider if settings.ollama_enabled else None
+    return FallbackLLMProvider(primary=cloud_provider, fallback=fallback)
