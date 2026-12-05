@@ -77,23 +77,32 @@ class SchemaRetriever:
             logger.warning("schema_chroma_unavailable_using_lexical_fallback", error=str(exc))
             return None
 
-    def _lexical_rank_tables(self, query_text: str, top_k: int) -> list[str]:
+    def _lexical_rank_tables(
+        self,
+        query_text: str,
+        top_k: int,
+        exclude: set[str] | None = None,
+    ) -> list[str]:
         q_tokens = _tokenize(query_text)
+        excluded = exclude or set()
         scored: list[tuple[int, str]] = []
         for table in self.catalog.tables:
-            bag = " ".join(
-                [
-                    table.name,
-                    table.domain,
-                    table.description,
-                    *table.business_terms,
-                    *(col.name for col in table.columns),
-                    *(col.description for col in table.columns),
-                ]
+            if table.name in excluded:
+                continue
+            name_terms = _tokenize(" ".join([table.name, *table.business_terms]))
+            col_desc = _tokenize(
+                " ".join(
+                    [
+                        table.domain,
+                        table.description,
+                        *(col.name for col in table.columns),
+                        *(col.description for col in table.columns),
+                    ]
+                )
             )
-            overlap = len(q_tokens & _tokenize(bag))
-            if overlap > 0:
-                scored.append((overlap, table.name))
+            score = 3 * len(q_tokens & name_terms) + len(q_tokens & col_desc)
+            if score > 0:
+                scored.append((score, table.name))
         scored.sort(key=lambda item: (-item[0], item[1]))
         return [name for _, name in scored[:top_k]]
 
@@ -113,6 +122,19 @@ class SchemaRetriever:
         enriched_query = f"{question} {kpi_terms}".strip()
 
         retrieved_table_names: list[str] = []
+        for kpi in selected_kpis:
+            for req_table in kpi.required_tables:
+                if req_table in self._table_map and req_table not in retrieved_table_names:
+                    retrieved_table_names.append(req_table)
+
+        for t_name in self._lexical_rank_tables(
+            enriched_query,
+            top_k=3,
+            exclude=set(retrieved_table_names),
+        ):
+            if t_name not in retrieved_table_names:
+                retrieved_table_names.append(t_name)
+
         column_hints: list[str] = []
         retrieval_source = "lexical_fallback"
 
@@ -126,7 +148,11 @@ class SchemaRetriever:
                 )
                 for meta in (table_res.get("metadatas") or [[]])[0]:
                     t_name = str(meta.get("table", ""))
-                    if t_name in self._table_map and t_name not in retrieved_table_names:
+                    if (
+                        t_name in self._table_map
+                        and t_name not in retrieved_table_names
+                        and len(retrieved_table_names) < top_tables + 1
+                    ):
                         retrieved_table_names.append(t_name)
 
                 col_res = collection.query(
@@ -139,19 +165,14 @@ class SchemaRetriever:
                     c_name = str(meta.get("column", ""))
                     if t_name in self._table_map and c_name:
                         column_hints.append(f"{t_name}.{c_name}")
-                        if t_name not in retrieved_table_names:
+                        if (
+                            t_name not in retrieved_table_names
+                            and len(retrieved_table_names) < top_tables + 2
+                        ):
                             retrieved_table_names.append(t_name)
                 retrieval_source = "chromadb"
             except Exception as exc:
                 logger.warning("schema_chroma_query_failed", error=str(exc))
-
-        if not retrieved_table_names:
-            retrieved_table_names = self._lexical_rank_tables(enriched_query, top_k=top_tables)
-
-        for kpi in selected_kpis:
-            for req_table in kpi.required_tables:
-                if req_table in self._table_map and req_table not in retrieved_table_names:
-                    retrieved_table_names.append(req_table)
 
         if not retrieved_table_names:
             retrieved_table_names = ["orders", "order_items"]

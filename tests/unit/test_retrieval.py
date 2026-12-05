@@ -28,6 +28,13 @@ class DeterministicHashEmbedding(EmbeddingFunction[Documents]):
     def name() -> str:
         return "deterministic_hash_test"
 
+    def get_config(self) -> dict[str, object]:
+        return {"name": self.name()}
+
+    @classmethod
+    def build_from_config(cls, config: dict[str, object]) -> "DeterministicHashEmbedding":
+        return cls()
+
     def __call__(self, input: Documents) -> Embeddings:
         vectors: Embeddings = []
         for doc in input:
