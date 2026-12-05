@@ -1,0 +1,249 @@
+schema: analytics
+tables:
+  - name: regions
+    domain: geography
+    description: Geographic sales regions and countries for customers.
+    primary_key: region_id
+    business_terms: [region, country, geography, territory, market, India, US]
+    columns:
+      - name: region_id
+        type: INTEGER
+        description: Primary key of the region.
+      - name: region_name
+        type: VARCHAR(100)
+        description: State, province, or metro region name (e.g., Maharashtra, California, London).
+      - name: country
+        type: VARCHAR(100)
+        description: Country name (e.g., India, United States, United Kingdom, Germany).
+
+  - name: categories
+    domain: catalog
+    description: Top-level product categories such as Electronics, Furniture, and Apparel.
+    primary_key: category_id
+    business_terms: [category, department, product line, Electronics, Furniture]
+    columns:
+      - name: category_id
+        type: INTEGER
+        description: Primary key of the category.
+      - name: category_name
+        type: VARCHAR(100)
+        description: Human-readable category name.
+
+  - name: suppliers
+    domain: catalog
+    description: Vendors supplying products to RetailPulse.
+    primary_key: supplier_id
+    business_terms: [supplier, vendor, manufacturer]
+    columns:
+      - name: supplier_id
+        type: INTEGER
+        description: Primary key of the supplier.
+      - name: supplier_name
+        type: VARCHAR(150)
+        description: Supplier company name.
+
+  - name: customers
+    domain: customer
+    description: Customer master table with segment and geographic region.
+    primary_key: customer_id
+    foreign_keys:
+      - column: region_id
+        references: regions.region_id
+    business_terms: [customer, buyer, client, segment, Enterprise, Premium, SMB, Consumer]
+    columns:
+      - name: customer_id
+        type: INTEGER
+        description: Primary key of the customer.
+      - name: first_name
+        type: VARCHAR(100)
+        description: Customer first name.
+      - name: last_name
+        type: VARCHAR(100)
+        description: Customer last name.
+      - name: region_id
+        type: INTEGER
+        description: Foreign key to regions.region_id.
+      - name: created_at
+        type: TIMESTAMP
+        description: Account registration timestamp.
+      - name: segment
+        type: VARCHAR(50)
+        description: Customer tier (Consumer, SMB, Enterprise, Premium).
+
+  - name: products
+    domain: catalog
+    description: Product catalog with unit cost, list price, category, and supplier.
+    primary_key: product_id
+    foreign_keys:
+      - column: category_id
+        references: categories.category_id
+      - column: supplier_id
+        references: suppliers.supplier_id
+    business_terms: [product, sku, item, cost, margin, price, catalog]
+    columns:
+      - name: product_id
+        type: INTEGER
+        description: Primary key of the product.
+      - name: product_name
+        type: VARCHAR(200)
+        description: Product display name.
+      - name: category_id
+        type: INTEGER
+        description: Foreign key to categories.category_id.
+      - name: supplier_id
+        type: INTEGER
+        description: Foreign key to suppliers.supplier_id.
+      - name: unit_cost
+        type: NUMERIC(12,2)
+        description: Unit procurement cost used for gross margin calculations.
+      - name: list_price
+        type: NUMERIC(12,2)
+        description: Standard catalog unit price.
+      - name: active
+        type: BOOLEAN
+        description: Whether the product is currently active in the catalog.
+
+  - name: orders
+    domain: sales
+    description: One row represents one customer order with date, status, channel, and order-level fees.
+    primary_key: order_id
+    foreign_keys:
+      - column: customer_id
+        references: customers.customer_id
+    business_terms: [order, sales, transaction, channel, web, mobile_app, completed, cancelled]
+    columns:
+      - name: order_id
+        type: INTEGER
+        description: Primary key of the order.
+      - name: customer_id
+        type: INTEGER
+        description: Foreign key to customers.customer_id.
+      - name: order_date
+        type: TIMESTAMP
+        description: Timestamp when the order was placed.
+      - name: status
+        type: VARCHAR(30)
+        description: Order status (completed, shipped, cancelled).
+      - name: sales_channel
+        type: VARCHAR(50)
+        description: Sales channel (web, mobile_app, marketplace, b2b_direct).
+      - name: shipping_amount
+        type: NUMERIC(12,2)
+        description: Shipping fee charged on the order.
+      - name: tax_amount
+        type: NUMERIC(12,2)
+        description: Tax charged on the order.
+      - name: discount_amount
+        type: NUMERIC(12,2)
+        description: Total discount amount across order items.
+
+  - name: order_items
+    domain: sales
+    description: Line items per order containing quantity, unit price, and item-level discount.
+    primary_key: order_item_id
+    foreign_keys:
+      - column: order_id
+        references: orders.order_id
+      - column: product_id
+        references: products.product_id
+    business_terms: [revenue, gross revenue, net revenue, quantity, units sold, discount, line item]
+    columns:
+      - name: order_item_id
+        type: INTEGER
+        description: Primary key of the order line item.
+      - name: order_id
+        type: INTEGER
+        description: Foreign key to orders.order_id.
+      - name: product_id
+        type: INTEGER
+        description: Foreign key to products.product_id.
+      - name: quantity
+        type: INTEGER
+        description: Number of units ordered.
+      - name: unit_price
+        type: NUMERIC(12,2)
+        description: Unit selling price at order time.
+      - name: discount_amount
+        type: NUMERIC(12,2)
+        description: Item-level discount amount.
+
+  - name: payments
+    domain: finance
+    description: Payment transactions associated with orders.
+    primary_key: payment_id
+    foreign_keys:
+      - column: order_id
+        references: orders.order_id
+    business_terms: [payment, paid, failed, refunded, upi, card, bank_transfer]
+    columns:
+      - name: payment_id
+        type: INTEGER
+        description: Primary key of the payment.
+      - name: order_id
+        type: INTEGER
+        description: Foreign key to orders.order_id.
+      - name: payment_date
+        type: TIMESTAMP
+        description: Payment processing timestamp.
+      - name: payment_method
+        type: VARCHAR(50)
+        description: Payment method (card, upi, bank_transfer, wallet).
+      - name: amount
+        type: NUMERIC(12,2)
+        description: Payment amount.
+      - name: payment_status
+        type: VARCHAR(30)
+        description: Payment status (paid, failed, refunded).
+
+  - name: returns
+    domain: returns
+    description: Returned order items, returned quantities, refund amounts, and return reasons.
+    primary_key: return_id
+    foreign_keys:
+      - column: order_item_id
+        references: order_items.order_item_id
+    business_terms: [returns, refund, net revenue, return rate, defective]
+    columns:
+      - name: return_id
+        type: INTEGER
+        description: Primary key of the return event.
+      - name: order_item_id
+        type: INTEGER
+        description: Foreign key to order_items.order_item_id.
+      - name: return_date
+        type: TIMESTAMP
+        description: Timestamp when the return was recorded.
+      - name: return_quantity
+        type: INTEGER
+        description: Quantity of units returned.
+      - name: refund_amount
+        type: NUMERIC(12,2)
+        description: Monetary refund issued for the return.
+      - name: return_reason
+        type: VARCHAR(150)
+        description: Reason for return.
+
+  - name: inventory_snapshots
+    domain: inventory
+    description: Periodic product stock snapshots with quantity on hand and reorder thresholds.
+    primary_key: snapshot_id
+    foreign_keys:
+      - column: product_id
+        references: products.product_id
+    business_terms: [inventory, stock, reorder, low stock, warehouse]
+    columns:
+      - name: snapshot_id
+        type: INTEGER
+        description: Primary key of the inventory snapshot.
+      - name: product_id
+        type: INTEGER
+        description: Foreign key to products.product_id.
+      - name: snapshot_date
+        type: DATE
+        description: Date of the inventory snapshot.
+      - name: quantity_on_hand
+        type: INTEGER
+        description: Available units on hand.
+      - name: reorder_level
+        type: INTEGER
+        description: Minimum threshold triggering restock alerts.
