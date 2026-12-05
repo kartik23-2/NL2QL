@@ -1,0 +1,342 @@
+- name: gross_revenue
+  display_name: Gross Revenue
+  description: Revenue before item-level discounts and customer refunds, excluding cancelled orders.
+  formula: SUM(order_items.quantity * order_items.unit_price)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - gross sales
+    - gross revenue
+    - revenue
+    - sales
+    - total sales
+  required_tables:
+    - orders
+    - order_items
+  grain: order_item
+  format: currency
+  ambiguous_group: revenue
+
+- name: net_revenue
+  display_name: Net Revenue
+  description: Revenue after item-level discounts and return refunds, excluding cancelled orders.
+  formula: >
+    SUM(order_items.quantity * order_items.unit_price - order_items.discount_amount)
+    - COALESCE(SUM(returns.refund_amount), 0)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - net revenue
+    - net sales
+    - revenue
+    - sales
+    - income
+  required_tables:
+    - orders
+    - order_items
+    - returns
+  grain: order_item
+  format: currency
+  ambiguous_group: revenue
+
+- name: average_order_value
+  display_name: Average Order Value
+  description: Net revenue divided by distinct completed orders.
+  formula: >
+    (SUM(order_items.quantity * order_items.unit_price - order_items.discount_amount)
+     - COALESCE(SUM(returns.refund_amount), 0))
+    / NULLIF(COUNT(DISTINCT orders.order_id), 0)
+  filter_hint: orders.status = 'completed'
+  synonyms:
+    - AOV
+    - average basket value
+    - average order size
+  required_tables:
+    - orders
+    - order_items
+    - returns
+  grain: order
+  format: currency
+
+- name: gross_margin
+  display_name: Gross Margin
+  description: Net item revenue minus product unit cost across sold units.
+  formula: >
+    SUM((order_items.quantity * order_items.unit_price - order_items.discount_amount)
+        - (order_items.quantity * products.unit_cost))
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - gross profit
+    - margin
+    - profit
+  required_tables:
+    - orders
+    - order_items
+    - products
+  grain: order_item
+  format: currency
+  ambiguous_group: margin
+
+- name: gross_margin_pct
+  display_name: Gross Margin Percentage
+  description: Gross margin as a percentage of net item revenue before returns.
+  formula: >
+    100.0 * SUM((order_items.quantity * order_items.unit_price - order_items.discount_amount)
+                - (order_items.quantity * products.unit_cost))
+    / NULLIF(SUM(order_items.quantity * order_items.unit_price - order_items.discount_amount), 0)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - margin percentage
+    - gross margin rate
+    - profit margin
+  required_tables:
+    - orders
+    - order_items
+    - products
+  grain: order_item
+  format: percent
+  ambiguous_group: margin
+
+- name: order_count
+  display_name: Order Count
+  description: Total distinct customer orders placed.
+  formula: COUNT(DISTINCT orders.order_id)
+  synonyms:
+    - total orders
+    - number of orders
+    - orders
+  required_tables:
+    - orders
+  grain: order
+  format: integer
+
+- name: completed_order_count
+  display_name: Completed Order Count
+  description: Distinct orders with status completed.
+  formula: COUNT(DISTINCT CASE WHEN orders.status = 'completed' THEN orders.order_id END)
+  synonyms:
+    - completed orders
+    - fulfilled orders
+  required_tables:
+    - orders
+  grain: order
+  format: integer
+
+- name: cancellation_rate
+  display_name: Order Cancellation Rate
+  description: Percentage of orders with status cancelled.
+  formula: >
+    100.0 * COUNT(DISTINCT CASE WHEN orders.status = 'cancelled' THEN orders.order_id END)
+    / NULLIF(COUNT(DISTINCT orders.order_id), 0)
+  synonyms:
+    - cancel rate
+    - cancelled order percentage
+  required_tables:
+    - orders
+  grain: order
+  format: percent
+
+- name: units_sold
+  display_name: Units Sold
+  description: Total quantity of items ordered in non-cancelled orders.
+  formula: SUM(order_items.quantity)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - quantity sold
+    - items sold
+    - unit volume
+  required_tables:
+    - orders
+    - order_items
+  grain: order_item
+  format: integer
+
+- name: returned_units
+  display_name: Returned Units
+  description: Total quantity of units returned across return events.
+  formula: COALESCE(SUM(returns.return_quantity), 0)
+  synonyms:
+    - units returned
+    - return quantity
+  required_tables:
+    - returns
+  grain: return
+  format: integer
+
+- name: return_rate
+  display_name: Return Rate
+  description: Percentage of sold units that were returned.
+  formula: >
+    100.0 * COALESCE(SUM(returns.return_quantity), 0)
+    / NULLIF(SUM(order_items.quantity), 0)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - return percentage
+    - product return rate
+  required_tables:
+    - orders
+    - order_items
+    - returns
+  grain: order_item
+  format: percent
+
+- name: refund_amount
+  display_name: Total Refund Amount
+  description: Total monetary value refunded to customers for returned items.
+  formula: COALESCE(SUM(returns.refund_amount), 0)
+  synonyms:
+    - refunds
+    - total refunds
+    - returns value
+  required_tables:
+    - returns
+  grain: return
+  format: currency
+
+- name: discount_amount
+  display_name: Total Discount Amount
+  description: Total item-level discounts applied across non-cancelled orders.
+  formula: SUM(order_items.discount_amount)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - discounts
+    - total discounts
+    - promo discount
+  required_tables:
+    - orders
+    - order_items
+  grain: order_item
+  format: currency
+
+- name: discount_rate
+  display_name: Discount Rate
+  description: Percentage of gross revenue given away as item discounts.
+  formula: >
+    100.0 * SUM(order_items.discount_amount)
+    / NULLIF(SUM(order_items.quantity * order_items.unit_price), 0)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - average discount percentage
+    - discount pct
+  required_tables:
+    - orders
+    - order_items
+  grain: order_item
+  format: percent
+
+- name: shipping_revenue
+  display_name: Shipping Revenue
+  description: Total shipping charges collected on non-cancelled orders.
+  formula: SUM(orders.shipping_amount)
+  filter_hint: orders.status != 'cancelled'
+  synonyms:
+    - shipping fees
+    - delivery revenue
+  required_tables:
+    - orders
+  grain: order
+  format: currency
+
+- name: customer_count
+  display_name: Customer Count
+  description: Distinct customers matching the requested filters.
+  formula: COUNT(DISTINCT customers.customer_id)
+  synonyms:
+    - active customers
+    - unique customers
+    - total customers
+  required_tables:
+    - customers
+  grain: customer
+  format: integer
+
+- name: repeat_customer_rate
+  display_name: Repeat Customer Rate
+  description: Percentage of ordering customers with more than one non-cancelled order.
+  formula: >
+    100.0 * COUNT(*) FILTER (WHERE order_cnt > 1) / NULLIF(COUNT(*), 0)
+  synonyms:
+    - repeat buyers rate
+    - customer retention rate
+    - repeat purchase rate
+  required_tables:
+    - orders
+    - customers
+  grain: customer
+  format: percent
+
+- name: customer_churn_30d
+  display_name: 30-Day Customer Churn Rate
+  description: Percentage of historical customers with no non-cancelled order in the last 30 days.
+  formula: >
+    100.0 * COUNT(*) FILTER (WHERE last_order_date < CURRENT_DATE - INTERVAL '30 days')
+    / NULLIF(COUNT(*), 0)
+  synonyms:
+    - churn
+    - customer churn
+    - 30 day churn
+  required_tables:
+    - customers
+    - orders
+  grain: customer
+  format: percent
+  ambiguous_group: churn
+
+- name: customer_churn_90d
+  display_name: 90-Day Customer Churn Rate
+  description: Percentage of historical customers with no non-cancelled order in the last 90 days.
+  formula: >
+    100.0 * COUNT(*) FILTER (WHERE last_order_date < CURRENT_DATE - INTERVAL '90 days')
+    / NULLIF(COUNT(*), 0)
+  synonyms:
+    - churn
+    - customer churn
+    - 90 day churn
+  required_tables:
+    - customers
+    - orders
+  grain: customer
+  format: percent
+  ambiguous_group: churn
+
+- name: payment_success_rate
+  display_name: Payment Success Rate
+  description: Percentage of payment attempts with status paid.
+  formula: >
+    100.0 * COUNT(*) FILTER (WHERE payments.payment_status = 'paid')
+    / NULLIF(COUNT(*), 0)
+  synonyms:
+    - payment conversion
+    - successful payments rate
+  required_tables:
+    - payments
+  grain: payment
+  format: percent
+
+- name: inventory_on_hand
+  display_name: Inventory On Hand
+  description: Total units on hand across the latest inventory snapshot date.
+  formula: SUM(inventory_snapshots.quantity_on_hand)
+  synonyms:
+    - stock level
+    - current inventory
+    - stock on hand
+  required_tables:
+    - inventory_snapshots
+  grain: product_date
+  format: integer
+
+- name: low_stock_sku_count
+  display_name: Low Stock SKU Count
+  description: Distinct products below or equal to their reorder level on the latest snapshot date.
+  formula: >
+    COUNT(DISTINCT CASE
+      WHEN inventory_snapshots.quantity_on_hand <= inventory_snapshots.reorder_level
+      THEN inventory_snapshots.product_id
+    END)
+  synonyms:
+    - out of stock risk
+    - reorder alerts
+    - low stock products
+  required_tables:
+    - inventory_snapshots
+  grain: product_date
+  format: integer
