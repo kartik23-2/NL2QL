@@ -1,0 +1,62 @@
+[
+  {
+    "id": "ret_01",
+    "question": "What was net revenue by category last quarter?",
+    "expected_kpis": ["net_revenue"],
+    "expected_tables": ["orders", "order_items", "returns", "products", "categories"]
+  },
+  {
+    "id": "ret_02",
+    "question": "Show gross revenue by region in India",
+    "expected_kpis": ["gross_revenue"],
+    "expected_tables": ["orders", "order_items", "customers", "regions"]
+  },
+  {
+    "id": "ret_03",
+    "question": "What is our average order value by sales channel?",
+    "expected_kpis": ["average_order_value"],
+    "expected_tables": ["orders", "order_items", "returns"]
+  },
+  {
+    "id": "ret_04",
+    "question": "Which products have the highest return rate?",
+    "expected_kpis": ["return_rate"],
+    "expected_tables": ["orders", "order_items", "returns", "products"]
+  },
+  {
+    "id": "ret_05",
+    "question": "Show low stock SKU count by category",
+    "expected_kpis": ["low_stock_sku_count"],
+    "expected_tables": ["inventory_snapshots", "products", "categories"]
+  },
+  {
+    "id": "ret_06",
+    "question": "What is payment success rate by payment method?",
+    "expected_kpis": ["payment_success_rate"],
+    "expected_tables": ["payments"]
+  },
+  {
+    "id": "ret_07",
+    "question": "Show gross margin percentage by supplier",
+    "expected_kpis": ["gross_margin_pct"],
+    "expected_tables": ["orders", "order_items", "products", "suppliers"]
+  },
+  {
+    "id": "ret_08",
+    "question": "How many distinct customers placed orders by segment?",
+    "expected_kpis": ["customer_count"],
+    "expected_tables": ["customers", "orders"]
+  },
+  {
+    "id": "ret_09",
+    "question": "What is our repeat customer rate?",
+    "expected_kpis": ["repeat_customer_rate"],
+    "expected_tables": ["orders", "customers"]
+  },
+  {
+    "id": "ret_10",
+    "question": "Show total discount amount by category",
+    "expected_kpis": ["discount_amount"],
+    "expected_tables": ["orders", "order_items", "products", "categories"]
+  }
+]
