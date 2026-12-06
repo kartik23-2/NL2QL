@@ -67,7 +67,7 @@ def build_app_container(settings: Settings) -> AppContainer:
         coding_agent=CodingAgent(generator),
         repair_agent=RepairAgent(generator),
         sql_executor=sql_executor,
-        formatter=ResultFormatterAgent(llm),
+        formatter=ResultFormatterAgent(llm, use_llm=settings.formatter_use_llm),
         session_store=session_store,
     )
     graph = build_ai2bi_graph(deps)

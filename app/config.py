@@ -57,6 +57,7 @@ class Settings(BaseSettings):
 
     session_ttl_seconds: int = Field(default=86400, ge=60)
     query_cache_ttl_seconds: int = Field(default=900, ge=30)
+    formatter_use_llm: bool = False
     log_level: str = "INFO"
 
     @property

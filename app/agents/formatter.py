@@ -52,11 +52,69 @@ def infer_chart_spec(columns: list[str], rows: list[list[Any]]) -> ChartSpec:
     )
 
 
+def _format_num(value: Any) -> str:
+    if isinstance(value, float):
+        if abs(value) >= 1_000_000:
+            return f"{value / 1_000_000:,.2f}M"
+        return f"{value:,.2f}"
+    if isinstance(value, int):
+        return f"{value:,}"
+    return str(value)
+
+
+def _deterministic_summary(
+    columns: list[str],
+    rows: list[list[Any]],
+    chart: ChartSpec,
+) -> str:
+    """Build a fast, zero-hallucination data summary directly from query rows."""
+    if len(rows) == 1:
+        pairs = ", ".join(
+            f"{col}: {_format_num(val)}" for col, val in zip(columns, rows[0], strict=False)
+        )
+        return f"Result: {pairs}."
+
+    if chart.chart_type == "line" and chart.x_column and chart.y_columns:
+        x_idx = columns.index(chart.x_column)
+        y_col = chart.y_columns[0]
+        y_idx = columns.index(y_col)
+        first_x, first_y = rows[0][x_idx], rows[0][y_idx]
+        last_x, last_y = rows[-1][x_idx], rows[-1][y_idx]
+        if isinstance(first_y, (int, float)) and isinstance(last_y, (int, float)) and first_y != 0:
+            pct = ((last_y - first_y) / abs(first_y)) * 100.0
+            direction = "increased" if pct >= 0 else "decreased"
+            return (
+                f"Returned {len(rows)} periods ({first_x} to {last_x}); "
+                f"{y_col} {direction} by {abs(pct):.1f}% "
+                f"from {_format_num(first_y)} to {_format_num(last_y)}."
+            )
+
+    if chart.x_column and chart.y_columns:
+        x_idx = columns.index(chart.x_column)
+        y_col = chart.y_columns[0]
+        y_idx = columns.index(y_col)
+        ranked = sorted(
+            [r for r in rows if isinstance(r[y_idx], (int, float))],
+            key=lambda r: float(r[y_idx]),
+            reverse=True,
+        )
+        if len(ranked) >= 2:
+            top_x, top_y = ranked[0][x_idx], ranked[0][y_idx]
+            sec_x, sec_y = ranked[1][x_idx], ranked[1][y_idx]
+            return (
+                f"Returned {len(rows)} rows; {top_x} led {y_col} at {_format_num(top_y)}, "
+                f"followed by {sec_x} at {_format_num(sec_y)}."
+            )
+
+    return f"Query returned {len(rows)} row(s) across {', '.join(columns)}."
+
+
 class ResultFormatterAgent:
     """Formats query results into natural language insights and ChartSpec."""
 
-    def __init__(self, llm: LLMProvider) -> None:
+    def __init__(self, llm: LLMProvider, use_llm: bool = False) -> None:
         self.llm = llm
+        self.use_llm = use_llm
 
     async def format_success(
         self,
@@ -69,6 +127,9 @@ class ResultFormatterAgent:
         chart = infer_chart_spec(columns, rows)
         if not rows:
             return "No matching records were found for your filters.", chart
+
+        if not self.use_llm:
+            return _deterministic_summary(columns, rows, chart), chart
 
         preview_rows = rows[:15]
         prompt = (
@@ -85,4 +146,4 @@ class ResultFormatterAgent:
             )
             return summary.answer, chart
         except LLMProviderError:
-            return f"Query returned {len(rows)} row(s) across columns {', '.join(columns)}.", chart
+            return _deterministic_summary(columns, rows, chart), chart

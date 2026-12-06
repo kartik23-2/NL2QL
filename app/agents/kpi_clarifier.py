@@ -70,6 +70,39 @@ def _detect_direct_ambiguity(
     return None
 
 
+def _match_unambiguous_kpis(
+    question: str,
+    candidates: list[KPIDefinition],
+) -> list[str]:
+    """Deterministically resolve exact or unique KPI matches to avoid an LLM call."""
+    q_lower = question.lower()
+    matched: list[str] = []
+    for kpi in candidates:
+        canonical = kpi.name.replace("_", " ")
+        if (
+            re.search(rf"\b{re.escape(canonical)}\b", q_lower)
+            or re.search(rf"\b{re.escape(kpi.display_name.lower())}\b", q_lower)
+            or re.search(rf"\b{re.escape(kpi.name)}\b", q_lower)
+        ):
+            matched.append(kpi.name)
+            continue
+
+        for syn in kpi.synonyms:
+            syn_l = syn.lower().strip()
+            # Skip generic single-word synonyms on ambiguous groups (handled above).
+            if kpi.ambiguous_group and len(syn_l.split()) == 1:
+                continue
+            if re.search(rf"\b{re.escape(syn_l)}\b", q_lower):
+                matched.append(kpi.name)
+                break
+
+    if matched:
+        return matched
+    if len(candidates) == 1:
+        return [candidates[0].name]
+    return []
+
+
 class KPIClarifierAgent:
     """Resolves business metrics or asks a focused clarification question."""
 
@@ -89,6 +122,16 @@ class KPIClarifierAgent:
         ambiguous = _detect_direct_ambiguity(question, candidates)
         if ambiguous is not None:
             return ambiguous, candidates
+
+        deterministic = _match_unambiguous_kpis(question, candidates)
+        if deterministic:
+            return (
+                KPIClarificationDecision(
+                    status="resolved",
+                    selected_kpi_names=deterministic,
+                ),
+                candidates,
+            )
 
         candidate_lines = "\n".join(
             f"- {kpi.name} ({kpi.display_name}): {kpi.description} | synonyms={kpi.synonyms}"

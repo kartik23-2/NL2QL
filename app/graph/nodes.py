@@ -84,8 +84,10 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Any]:
     )
 
     async def load_memory(state: AI2BIState) -> dict[str, Any]:
+        if "conversation_context" in state:
+            return {"conversation_context": state["conversation_context"]}
         if deps.session_store is None:
-            return {"conversation_context": state.get("conversation_context", [])}
+            return {"conversation_context": []}
         ctx = await deps.session_store.get_context(
             state.get("user_id", "demo_user"),
             state.get("session_id", "default"),

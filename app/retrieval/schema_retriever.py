@@ -62,17 +62,23 @@ class SchemaRetriever:
         self.settings = settings
         self._client = client
         self._embedding_fn = embedding_fn
+        self._collection: Any | None = None
         self.catalog = catalog or load_schema_catalog()
         self._table_map: dict[str, TableDoc] = {t.name: t for t in self.catalog.tables}
 
     def _get_collection(self) -> Any | None:
+        if self._collection is not None:
+            return self._collection
         try:
-            client = self._client or build_chroma_client(self.settings)
-            embedder = self._embedding_fn or build_embedding_function(self.settings)
-            return client.get_collection(
+            if self._client is None:
+                self._client = build_chroma_client(self.settings)
+            if self._embedding_fn is None:
+                self._embedding_fn = build_embedding_function(self.settings)
+            self._collection = self._client.get_collection(
                 name=self.settings.chroma_collection_schema,
-                embedding_function=embedder,
+                embedding_function=self._embedding_fn,
             )
+            return self._collection
         except Exception as exc:
             logger.warning("schema_chroma_unavailable_using_lexical_fallback", error=str(exc))
             return None

@@ -55,6 +55,7 @@ async def chat(
                 "user_id": payload.user_id,
                 "session_id": payload.session_id,
                 "user_question": payload.message,
+                "conversation_context": existing_ctx,
             }
         )
     except Exception as exc:

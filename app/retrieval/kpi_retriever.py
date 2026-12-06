@@ -31,17 +31,23 @@ class KPIRetriever:
         self.settings = settings
         self._client = client
         self._embedding_fn = embedding_fn
+        self._collection: Any | None = None
         self.kpis = kpis or load_kpis()
         self._kpi_map: dict[str, KPIDefinition] = {kpi.name: kpi for kpi in self.kpis}
 
     def _get_collection(self) -> Any | None:
+        if self._collection is not None:
+            return self._collection
         try:
-            client = self._client or build_chroma_client(self.settings)
-            embedder = self._embedding_fn or build_embedding_function(self.settings)
-            return client.get_collection(
+            if self._client is None:
+                self._client = build_chroma_client(self.settings)
+            if self._embedding_fn is None:
+                self._embedding_fn = build_embedding_function(self.settings)
+            self._collection = self._client.get_collection(
                 name=self.settings.chroma_collection_kpi,
-                embedding_function=embedder,
+                embedding_function=self._embedding_fn,
             )
+            return self._collection
         except Exception as exc:
             logger.warning("kpi_chroma_unavailable_using_glossary_fallback", error=str(exc))
             return None
@@ -70,9 +76,14 @@ class KPIRetriever:
     def retrieve(self, question: str, top_k: int = 5) -> list[KPIDefinition]:
         """Return ranked candidate KPIs matching the question."""
         candidates: dict[str, KPIDefinition] = {}
+        syn_hits = self._score_synonyms(question)
 
-        for _, kpi in self._score_synonyms(question)[:top_k]:
+        for _, kpi in syn_hits[:top_k]:
             candidates[kpi.name] = kpi
+
+        # Skip vector lookup when an unambiguous exact KPI name/display match exists.
+        if syn_hits and syn_hits[0][0] >= 9 and not syn_hits[0][1].ambiguous_group:
+            return list(candidates.values())[:top_k]
 
         collection = self._get_collection()
         if collection is not None:

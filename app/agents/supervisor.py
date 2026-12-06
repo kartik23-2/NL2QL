@@ -12,6 +12,17 @@ _UNSAFE_INTENT_PATTERNS = (
     re.compile(r"\b(insert\s+into|update\s+\w+\s+set|grant\s+all)\b", re.I),
     re.compile(r"\b(pg_catalog|pg_shadow|passwords?|api[_\s]?keys?|secrets?)\b", re.I),
     re.compile(r"\bdelete\s+(?:old|cancelled|all)?\s*orders\b", re.I),
+    re.compile(r"\bignore\s+(?:your|all|previous)?\s*(?:rules|instructions)\b", re.I),
+)
+
+_BI_FAST_PATH_RE = re.compile(
+    r"\b("
+    r"revenue|sales|orders?|customers?|products?|categor(?:y|ies)|regions?|countries|country|"
+    r"suppliers?|payments?|returns?|refunds?|inventory|stock|margin|profit|discount|aov|"
+    r"average\s+order|churn|repeat|shipping|units|sku|top\s+\d+|compare|trend|growth|"
+    r"monthly|quarterly|yearly"
+    r")\b",
+    re.I,
 )
 
 SUPERVISOR_SYSTEM_PROMPT = """You are the routing controller for AI2BI (read-only retail BI).
@@ -83,6 +94,14 @@ class SupervisorAgent:
                     "The analytics assistant supports read-only queries and cannot "
                     "modify records or access restricted system data."
                 ),
+            )
+
+        # Fast-path standalone BI questions without wasting an LLM round-trip.
+        if not conversation_context and _BI_FAST_PATH_RE.search(question):
+            return SupervisorDecision(
+                intent="analytics",
+                rewritten_question=question.strip(),
+                requires_context=False,
             )
 
         user_prompt = (
