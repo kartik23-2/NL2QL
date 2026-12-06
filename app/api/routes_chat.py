@@ -48,14 +48,32 @@ async def chat(
             cached.setdefault("metadata", {})["cache_hit"] = True
             return ChatResponse.model_validate(cached)
 
-    state_result: dict[str, Any] = await container.graph.ainvoke(
-        {
-            "request_id": request_id,
-            "user_id": payload.user_id,
-            "session_id": payload.session_id,
-            "user_question": payload.message,
-        }
-    )
+    try:
+        state_result: dict[str, Any] = await container.graph.ainvoke(
+            {
+                "request_id": request_id,
+                "user_id": payload.user_id,
+                "session_id": payload.session_id,
+                "user_question": payload.message,
+            }
+        )
+    except Exception as exc:
+        duration_ms = int((time.perf_counter() - start) * 1000)
+        container.metrics.record("error", duration_ms)
+        logger.error(
+            "chat_execution_error",
+            request_id=request_id,
+            session_id=payload.session_id,
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        return ChatResponse(
+            request_id=request_id,
+            session_id=payload.session_id,
+            status="error",
+            answer=f"Unable to process query right now ({type(exc).__name__}): {exc}",
+            metadata={"total_ms": duration_ms, "cache_hit": False},
+        )
 
     duration_ms = int((time.perf_counter() - start) * 1000)
     status_val = state_result.get("status", "error")

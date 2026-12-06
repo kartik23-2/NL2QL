@@ -50,7 +50,7 @@ def build_llm_provider(settings: Settings) -> LLMProvider:
     ollama_provider = LocalLLMProvider(
         model=settings.ollama_model,
         base_url=settings.ollama_base_url,
-        timeout_seconds=max(settings.llm_timeout_seconds, 45.0),
+        timeout_seconds=max(settings.llm_timeout_seconds, 90.0),
     )
 
     if settings.llm_provider == "ollama" or not settings.llm_api_key.strip():

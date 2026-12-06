@@ -162,3 +162,34 @@ def test_chat_api_session_and_kpi_endpoints() -> None:
         del_resp = client.delete("/api/v1/sessions/sess_demo?user_id=alice")
         assert del_resp.status_code == 200
         assert del_resp.json()["status"] == "deleted"
+
+
+def test_chat_api_returns_structured_error_instead_of_500() -> None:
+    """Unhandled graph errors return structured error JSON with CORS instead of 500."""
+
+    class FailingGraph:
+        async def ainvoke(self, _payload: dict[str, Any]) -> dict[str, Any]:
+            raise RuntimeError("upstream LLM timeout")
+
+    settings = Settings(app_env="test")
+    fake_redis = FakeRedis()
+    container = AppContainer(
+        settings=settings,
+        graph=FailingGraph(),
+        session_store=InMemorySessionStore(),
+        query_cache=None,
+        sql_executor=AsyncMock(),
+        redis_client=fake_redis,  # type: ignore[arg-type]
+        metrics=MetricsRegistry(),
+    )
+    app = create_app(settings=settings, container=container)
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/chat",
+            headers={"Origin": "http://localhost:3000"},
+            json={"session_id": "s_err", "user_id": "alice", "message": "Show revenue"},
+        )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    assert resp.json()["status"] == "error"
+    assert "RuntimeError" in resp.json()["answer"]

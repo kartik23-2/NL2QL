@@ -75,7 +75,9 @@ class LocalLLMProvider:
                     response.raise_for_status()
                     data = response.json()
                 except Exception as exc:
-                    raise LLMProviderError(f"Ollama request failed: {exc}") from exc
+                    raise LLMProviderError(
+                        f"Ollama request failed ({type(exc).__name__}): {exc}"
+                    ) from exc
 
                 content = str(data.get("message", {}).get("content", ""))
                 return parse_structured_output(content, output_schema)
