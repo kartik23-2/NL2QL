@@ -21,10 +21,11 @@ class SQLExecutionError(RuntimeError):
 
 
 def sanitize_db_error(exc: Exception) -> str:
-    """Strip connection strings and keep a concise, safe database error message."""
+    """Strip connection strings and driver wrapper noise from database errors."""
     msg = _DSN_RE.sub("postgresql://***REDACTED***", str(exc))
     first_line = msg.splitlines()[0] if msg else "Database query failed"
-    return first_line[:300]
+    cleaned = re.sub(r"^\([^)]+\)\s*", "", first_line)
+    return cleaned[:300]
 
 
 def _serialize_cell(value: Any) -> Any:

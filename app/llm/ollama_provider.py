@@ -46,8 +46,14 @@ class LocalLLMProvider:
         payload = {
             "model": self.model,
             "stream": False,
+            "keep_alive": "10m",
             "format": output_schema.model_json_schema(),
-            "options": {"temperature": 0},
+            "options": {
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 800,
+                "repeat_penalty": 1.15,
+            },
             "messages": [
                 {"role": "system", "content": enriched_system},
                 {"role": "user", "content": user_prompt},

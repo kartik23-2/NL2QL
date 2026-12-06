@@ -17,7 +17,7 @@ STRICT RULES:
 6. Use explicit table aliases and qualify column names cleanly.
 7. Include LIMIT 500 or fewer for row-level output.
 8. Prefer half-open date intervals: date >= start AND date < end.
-9. State any assumptions clearly in `assumptions`.
+9. State at most 2 brief assumptions and a 1-sentence explanation.
 """
 
 
@@ -80,7 +80,9 @@ class SQLGenerator:
             f"REPAIR ATTEMPT {attempt}/{max_attempts}\n\n"
             f"QUESTION:\n{question}\n\n"
             f"PREVIOUS INVALID SQL:\n{previous_sql}\n\n"
-            f"ERROR TO FIX:\n{sanitized_error}\n\n"
+            f"ERROR TO FIX:\n{sanitized_error}\n"
+            "Verify every qualified column against the table column lists below and join "
+            "any required dimension table using APPROVED JOIN PATHS.\n\n"
             f"SELECTED KPI DEFINITIONS:\n{_format_kpis_for_prompt(kpis)}\n\n"
             f"{schema_context.format_for_prompt()}"
         )

@@ -21,6 +21,7 @@ class OpenAICompatibleProvider:
         model: str,
         base_url: str | None = None,
         timeout_seconds: float = 30.0,
+        max_retries: int = 0,
         client: AsyncOpenAI | None = None,
     ) -> None:
         self.model = model
@@ -28,6 +29,7 @@ class OpenAICompatibleProvider:
             api_key=api_key or "not-needed",
             base_url=base_url,
             timeout=timeout_seconds,
+            max_retries=max_retries,
         )
 
     async def structured_generate[T: BaseModel](

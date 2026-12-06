@@ -88,19 +88,31 @@ async def test_ollama_provider_calls_api_chat_with_schema() -> None:
 
 
 async def test_fallback_provider_switches_to_local_on_primary_error() -> None:
-    """FallbackLLMProvider recovers using secondary provider when primary fails."""
+    """FallbackLLMProvider recovers using secondary and respects cooldown."""
 
     class BrokenPrimary:
+        def __init__(self) -> None:
+            self.calls = 0
+
         async def structured_generate(self, system_prompt, user_prompt, output_schema):
-            raise LLMProviderError("rate limit")
+            self.calls += 1
+            raise LLMProviderError("rate limit 429")
 
     class HealthyFallback:
         async def structured_generate(self, system_prompt, user_prompt, output_schema):
             return output_schema.model_validate({"intent": "analytics", "confidence": 0.8})
 
-    wrapper = FallbackLLMProvider(primary=BrokenPrimary(), fallback=HealthyFallback())
-    result = await wrapper.structured_generate("sys", "user", SampleDecision)
-    assert result.intent == "analytics"
+    primary = BrokenPrimary()
+    wrapper = FallbackLLMProvider(
+        primary=primary,
+        fallback=HealthyFallback(),
+        cooldown_seconds=30.0,
+    )
+    r1 = await wrapper.structured_generate("sys", "user", SampleDecision)
+    r2 = await wrapper.structured_generate("sys", "user", SampleDecision)
+    assert r1.intent == "analytics"
+    assert r2.intent == "analytics"
+    assert primary.calls == 1
 
 
 def test_build_llm_provider_defaults_to_ollama_without_api_key() -> None:
