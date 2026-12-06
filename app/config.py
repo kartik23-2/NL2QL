@@ -21,9 +21,9 @@ class Settings(BaseSettings):
     app_port: int = 8000
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    database_url: str = "postgresql+asyncpg://ai2bi_admin:dev_password@localhost:5432/ai2bi"
+    database_url: str = "postgresql+asyncpg://ai2bi_admin:dev_password@localhost:5433/ai2bi"
     analytics_database_url: str = (
-        "postgresql+asyncpg://ai2bi_reader:reader_password@localhost:5432/ai2bi"
+        "postgresql+asyncpg://ai2bi_reader:reader_password@localhost:5433/ai2bi"
     )
 
     redis_url: str = "redis://localhost:6379/0"
